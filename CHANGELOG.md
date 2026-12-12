@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+### Changes and improvements
+
+- **Release builds:** CI and release workflows now use fixed GitHub Actions revisions. Automated tests check those revisions and the release toolkit version. Gameplay and saved token memories are unchanged.
+
+Documentation: [Module documentation](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.md) · [Changelog in Russian](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.ru.md#032).
+
 ## 0.3.1
 
 ### New

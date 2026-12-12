@@ -1,6 +1,6 @@
 {
   "name": "probably-just-a-rat",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "type": "module",
   "description": "Client-local last-seen token memory for Foundry VTT 14.",
@@ -9,7 +9,7 @@
     "url": "https://github.com/wondersalmon/probably-just-a-rat.git"
   },
   "engines": {
-    "node": ">=22"
+    "node": "^22.13.0 || >=24"
   },
   "scripts": {
     "format": "prettier --write .",

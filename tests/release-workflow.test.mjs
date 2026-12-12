@@ -360,3 +360,16 @@ test("publisher rejects mismatched published identity, ZIP and compatibility, or
   );
   assert.deepEqual(missing.delays, [1000, 2000, 4000, 8000]);
 });
+
+test("workflows pin actions and use the toolkit revision from package.json", async () => {
+  const { foundryRelease } = JSON.parse(await readFile("package.json", "utf8"));
+  for (const name of ["ci", "release"]) {
+    const source = await readFile(`.github/workflows/${name}.yml`, "utf8");
+    for (const [, ref] of source.matchAll(/uses: [\w.-]+(?:\/[\w.-]+)+@(\S+)/g))
+      assert.match(ref, /^[a-f0-9]{40}$/);
+    const revisions = [...source.matchAll(/ref: ([a-f0-9]{40})\b/g)];
+    assert.ok(revisions.length);
+    for (const [, revision] of revisions)
+      assert.equal(revision, foundryRelease.revision);
+  }
+});
