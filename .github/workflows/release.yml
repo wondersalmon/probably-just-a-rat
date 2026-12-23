@@ -42,7 +42,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: wondersalmon/foundry-release-tools
-          ref: ce0605457e7fe4b12ace77be224d8f9819038de2
+          ref: 6a6700245036300f9beeaca53636b476e1040075
           path: dev/release-tools
           ssh-key: ${{ secrets.RELEASE_TOOLS_SSH_KEY }}
           persist-credentials: false
@@ -116,7 +116,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: wondersalmon/foundry-release-tools
-          ref: ce0605457e7fe4b12ace77be224d8f9819038de2
+          ref: 6a6700245036300f9beeaca53636b476e1040075
           path: dev/release-tools
           ssh-key: ${{ secrets.RELEASE_TOOLS_SSH_KEY }}
           persist-credentials: false
