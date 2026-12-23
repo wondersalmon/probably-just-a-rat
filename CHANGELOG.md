@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 ### New
 
@@ -11,7 +11,7 @@
 
 - **Several own tokens:** Selecting another of your tokens or changing its vision mode no longer clears remembered positions. Long memory saved separately for different tokens is joined on the first visit to the scene.
 
-Documentation: [Module documentation](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.md) · [Changelog in Russian](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.ru.md#unreleased).
+Documentation: [Module documentation](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.md) · [Changelog in Russian](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.ru.md#040).
 
 ## 0.3.2
 

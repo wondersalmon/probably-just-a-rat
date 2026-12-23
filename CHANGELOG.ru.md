@@ -1,6 +1,6 @@
 # История изменений
 
-## Unreleased
+## 0.4.0
 
 ### Новое
 
@@ -11,7 +11,7 @@
 
 - **Несколько своих токенов:** Выбор другого своего токена или смена его режима зрения больше не стирает запомненные позиции. Долгая память, сохранённая отдельно для разных токенов, объединяется при первом посещении сцены.
 
-Документация: [Документация модуля](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.ru.md) · [Ченджлог на английском](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.md#unreleased).
+Документация: [Документация модуля](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.ru.md) · [Ченджлог на английском](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.md#040).
 
 ## 0.3.2
 
