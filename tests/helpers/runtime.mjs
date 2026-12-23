@@ -133,6 +133,7 @@ export function runtimeHost() {
     }
   }
   const host = {
+    placeInView: () => false,
     Hooks: {
       once: (event, fn) => add(event, fn, true),
       on: (event, fn) => add(event, fn, false),
@@ -167,7 +168,15 @@ export function runtimeHost() {
     canvas: {
       ready: true,
       stage: { scale: { x: 1.25 } },
-      scene: { id: "scene" },
+      scene: {
+        id: "scene",
+        tokens: {
+          get: id =>
+            host.canvas.tokens.placeables.find(
+              value => value.document.id === id && !value.destroyed
+            )?.document
+        }
+      },
       level: { id: "floor" },
       visibility: {
         tokenVision: true,
@@ -241,11 +250,15 @@ export function runtimeHost() {
         detectionModes: {
           basicSight: {
             testVisibility: (_source, mode, config) =>
-              mode.enabled && config.object.visual === true
+              mode.enabled &&
+              (config.object
+                ? config.object.visual === true
+                : // A place test has no target; every tested point must be in view.
+                  config.tests.every(test => host.placeInView(test.point)))
           },
           lightPerception: {
             testVisibility: (_source, mode, config) =>
-              mode.enabled && config.object.lightVisual === true
+              mode.enabled && config.object?.lightVisual === true
           }
         }
       }
@@ -375,6 +388,7 @@ export function token(host, id = "enemy") {
     }
   };
   document.object = value;
+  Object.defineProperty(document, "actor", { get: () => value.actor });
   host.canvas.tokens.placeables.push(value);
   return value;
 }

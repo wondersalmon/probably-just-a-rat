@@ -62,7 +62,7 @@ function boot(localStorage) {
   };
 }
 
-test("long memory survives scene departures and reloads only in the original vision context", async () => {
+test("long memory survives scene departures and reloads only on the original scene", async () => {
   const data = storage();
   const a = boot(data);
   a.host.canvas.scene.getFlag = (_namespace, key) =>
@@ -98,7 +98,7 @@ test("long memory survives scene departures and reloads only in the original vis
   d.tracker.suspend();
 });
 
-test("long memory restores after returning to a vision source but never transfers to another source", () => {
+test("long memory follows the player from one vision source to another", () => {
   const f = boot(storage());
   f.host.canvas.scene.getFlag = (_namespace, key) =>
     key === "memoryMode" ? "long" : undefined;
@@ -110,11 +110,301 @@ test("long memory restores after returning to a vision source but never transfer
   sources.clear();
   sources.set("other-observer", original[0][1]);
   f.update();
-  assert.equal(f.store.size, 0);
+  assert.equal(f.store.get("enemy").snapshot.x, 20);
   sources.clear();
   for (const [key, source] of original) sources.set(key, source);
   f.update();
   assert.equal(f.store.get("enemy").snapshot.x, 20);
+  f.tracker.suspend();
+});
+
+const LONG = (_namespace, key) => (key === "memoryMode" ? "long" : undefined);
+/** The context key written by 0.3.2 and earlier. */
+const legacyKey = (source, { scene = "scene", role = 1, isGM = false } = {}) =>
+  JSON.stringify([
+    scene,
+    "player",
+    "floor",
+    [source],
+    JSON.stringify([[source, "basic"]]),
+    JSON.stringify([role, isGM, [[source, true]]])
+  ]);
+function legacyEntry(contextKey, savedAt, records) {
+  const store = new MemoryStore({ policy: { retainUntilRediscovered: true } });
+  store.setContext(context);
+  for (const [id, x] of Object.entries(records)) {
+    store.observe(id, { ...visual, x });
+    store.loseSight(id);
+  }
+  const state = { ...store.checkpoint(), contextKey };
+  for (const record of state.records) {
+    delete record.place;
+    delete record.snapshot.elevation;
+  }
+  return { savedAt, state, images: { enemy: png } };
+}
+
+test("long memory of older versions is joined across sources once and cannot return after forgetting", () => {
+  const data = storage();
+  const f = boot(data);
+  f.host.canvas.scene.getFlag = LONG;
+  const key = `${f.tracker.cache.key()}:retained`;
+  const now = Date.now();
+  const foreign = [
+    legacyKey("hero", { scene: "other-scene" }),
+    legacyKey("hero", { role: 3 }),
+    legacyKey("hero", { isGM: true })
+  ];
+  data.setItem(
+    key,
+    JSON.stringify({
+      version: 1,
+      entries: Object.fromEntries([
+        [
+          legacyKey("hero"),
+          legacyEntry(legacyKey("hero"), now - 9000, { enemy: 300, orc: 400 })
+        ],
+        [
+          legacyKey("pet"),
+          legacyEntry(legacyKey("pet"), now - 1000, { enemy: 500 })
+        ],
+        ...foreign.map(name => [name, legacyEntry(name, now, { spy: 700 })])
+      ])
+    })
+  );
+  f.enemy.visual = f.enemy.visible = false;
+  f.update();
+  assert.deepEqual(
+    f.store
+      .remembered()
+      .map(record => [record.tokenId, record.snapshot.x, record.place])
+      .sort(),
+    [
+      ["enemy", 500, "initial"],
+      ["orc", 400, "initial"]
+    ]
+  );
+  const entries = () => Object.keys(f.tracker.cache.retainedEntries()).sort();
+  assert.deepEqual(entries(), [f.tracker.context, ...foreign].sort());
+  f.tracker.forget("enemy");
+  f.tracker.forget("orc");
+  assert.deepEqual(entries(), [...foreign].sort());
+  f.tracker.reset();
+  f.frame();
+  assert.equal(f.store.size, 0);
+  f.tracker.suspend();
+});
+
+test("corrupt older checkpoints are dropped without stopping memory", () => {
+  const data = storage();
+  const f = boot(data);
+  f.host.canvas.scene.getFlag = LONG;
+  data.setItem(
+    `${f.tracker.cache.key()}:retained`,
+    JSON.stringify({
+      version: 1,
+      entries: { [legacyKey("hero")]: { savedAt: "?", state: null } }
+    })
+  );
+  f.update();
+  assert.equal(f.tracker.failed, false);
+  assert.equal(f.store.get("enemy").state, "observed");
+  f.tracker.suspend();
+});
+
+test("one damaged older record neither blocks the others nor newer long memory", () => {
+  for (const damage of [
+    records => records.unshift(null),
+    records => records.push({ ...records[0], ageMs: NaN, seenAgeMs: NaN }),
+    records => records.push({ ...records[0], tokenId: 7 }),
+    records => records.push({ ...records[0], seenAgeMs: 0, snapshot: null })
+  ]) {
+    const data = storage();
+    const a = boot(data);
+    a.host.canvas.scene.getFlag = LONG;
+    const old = legacyEntry(legacyKey("hero"), Date.now() - 9000, { orc: 400 });
+    damage(old.state.records);
+    old.state.roundHighWater = "broken";
+    data.setItem(
+      `${a.tracker.cache.key()}:retained`,
+      JSON.stringify({ version: 1, entries: { [legacyKey("hero")]: old } })
+    );
+    a.update();
+    a.enemy.visual = a.enemy.visible = false;
+    a.update();
+    a.tracker.suspend();
+    const b = boot(data);
+    b.host.canvas.scene.getFlag = LONG;
+    b.enemy.visual = b.enemy.visible = false;
+    b.update();
+    assert.deepEqual(
+      b.store
+        .remembered()
+        .map(record => record.tokenId)
+        .sort(),
+      ["enemy", "orc"]
+    );
+    b.tracker.suspend();
+  }
+});
+
+test("a failed join of older memory drops only the older entries", () => {
+  const data = storage();
+  const f = boot(data);
+  f.store.setContext(context);
+  const cache = f.tracker.cache;
+  const current = JSON.stringify([
+    "scene",
+    "player",
+    "floor",
+    ["player"],
+    "player",
+    "[1,false]"
+  ]);
+  const entry = legacyEntry(current, Date.now() - 10, { orc: 400 });
+  data.setItem(
+    `${cache.key()}:retained`,
+    JSON.stringify({
+      version: 1,
+      entries: { [current]: entry, [legacyKey("hero")]: entry }
+    })
+  );
+  cache.migrateRetained = () => {
+    throw new Error("unexpected data");
+  };
+  assert.equal(cache.readRetained(current).state.records.length, 1);
+  assert.deepEqual(Object.keys(cache.retainedEntries()), [current]);
+});
+
+/** A player with a second token that supplies vision under Foundry's own source ID format. */
+function bootWithAlly(data, { long = true, allowed = true } = {}) {
+  const f = boot(data);
+  if (long) f.host.canvas.scene.getFlag = LONG;
+  const ally = token(f.host, "ally");
+  ally.document.disposition = 1;
+  ally.allowed = allowed;
+  ally.actor = { testUserPermission: () => ally.allowed };
+  ally.document.detectionModes = {};
+  const sources = f.host.canvas.effects.visionSources;
+  if (allowed)
+    sources.set("Token.ally", { active: true, object: ally, x: 100, y: 100 });
+  return { ...f, ally };
+}
+
+test("permission lost while the player was away still forgets what the token showed", () => {
+  for (const long of [true, false]) {
+    const data = storage();
+    const a = bootWithAlly(data, { long });
+    a.update();
+    a.enemy.visual = a.enemy.visible = false;
+    a.update();
+    a.tracker.checkpoint(true);
+    // Unchanged permission: the reload keeps it, even with only the first token selected.
+    const b = bootWithAlly(data, { long });
+    b.host.canvas.effects.visionSources.delete("Token.ally");
+    b.enemy.visual = b.enemy.visible = false;
+    b.update();
+    assert.equal(b.store.remembered().length, 1);
+    b.tracker.checkpoint(true);
+    // The ally was not a source in the last session, but its sightings are still in there.
+    const c = bootWithAlly(data, { long, allowed: false });
+    c.enemy.visual = c.enemy.visible = false;
+    c.update();
+    assert.equal(c.store.size, 0);
+    assert.equal(data.values.size, 0);
+    c.tracker.suspend();
+  }
+});
+
+test("permission lost while viewing another scene is applied on return", () => {
+  const data = storage();
+  const f = bootWithAlly(data);
+  f.update();
+  f.enemy.visual = f.enemy.visible = false;
+  f.update();
+  f.tracker.suspend();
+  f.ally.allowed = false;
+  f.host.canvas.effects.visionSources.delete("Token.ally");
+  f.update();
+  assert.equal(f.store.size, 0);
+  assert.equal(f.tracker.cache.hasRetained(), false);
+  f.tracker.suspend();
+});
+
+test("older memory of a token the player may no longer observe is dropped, not joined", () => {
+  const data = storage();
+  const f = bootWithAlly(data, { allowed: false });
+  const now = Date.now();
+  const names = [legacyKey("Token.hero"), legacyKey("Token.ally")];
+  data.setItem(
+    `${f.tracker.cache.key()}:retained`,
+    JSON.stringify({
+      version: 1,
+      entries: {
+        [names[0]]: legacyEntry(names[0], now - 5000, { orc: 400 }),
+        [names[1]]: legacyEntry(names[1], now - 1000, { spy: 700 })
+      }
+    })
+  );
+  f.enemy.visual = f.enemy.visible = false;
+  f.update();
+  assert.deepEqual(
+    f.store.remembered().map(record => record.tokenId),
+    ["orc"]
+  );
+  f.tracker.suspend();
+});
+
+test("losing the only own token's permission also removes its saved long memory", () => {
+  const data = storage();
+  const f = boot(data);
+  f.host.canvas.scene.getFlag = LONG;
+  f.update();
+  f.enemy.visual = f.enemy.visible = false;
+  f.update();
+  assert.equal(f.tracker.cache.hasRetained(), true);
+  f.observer.allowed = false;
+  f.update();
+  assert.equal(f.store.size, 0);
+  assert.equal(f.tracker.cache.hasRetained(), false);
+  f.tracker.suspend();
+});
+
+test("forgetting one scene keeps long memory of the others", () => {
+  const data = storage();
+  const visit = (scene, level = "floor") => {
+    const f = boot(data);
+    f.host.canvas.scene.id = scene;
+    f.host.canvas.level.id = level;
+    f.host.canvas.scene.getFlag = LONG;
+    for (const { document } of [f.enemy, f.observer]) {
+      document.parent = { id: scene };
+      document.level = level;
+    }
+    f.update();
+    f.enemy.visual = f.enemy.visible = false;
+    f.update();
+    return f;
+  };
+  visit("cave").tracker.suspend();
+  visit("tower", "upper").tracker.suspend();
+  const f = visit("tower");
+  const scenes = () =>
+    Object.keys(f.tracker.cache.retainedEntries())
+      .map(key => JSON.parse(key).slice(0, 3).join())
+      .sort();
+  assert.deepEqual(scenes(), [
+    "cave,player,floor",
+    "tower,player,floor",
+    "tower,player,upper"
+  ]);
+  f.tracker.clearScene("tower");
+  assert.equal(f.store.size, 0);
+  assert.equal(f.tracker.renderer.markers.size, 0);
+  assert.deepEqual(scenes(), ["cave,player,floor"]);
+  assert.equal(f.tracker.hasMemory(), true);
+  f.tracker.clearMemory();
+  assert.equal(f.tracker.hasMemory(), false);
   f.tracker.suspend();
 });
 

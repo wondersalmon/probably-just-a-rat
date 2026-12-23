@@ -518,7 +518,7 @@ test("GM eye opens scene visibility settings and player panel omits it", async (
     const panel = new RatControlPanel(
       host,
       { list: () => [], status: () => null },
-      () => {}
+      { available: () => false, ask: async () => false }
     );
     panel.open = true;
     panel.window = { render: () => {} };
@@ -541,9 +541,54 @@ test("GM eye opens scene visibility settings and player panel omits it", async (
       new RatControlPanel(
         host,
         { list: () => [], status: () => null },
-        () => {}
+        { available: () => false, ask: async () => false }
       ).build()
     );
   });
   await expect(eye).toHaveCount(0);
+});
+
+test("forget button follows memory of any scene and waits for the answer", async ({
+  page
+}) => {
+  await page.goto("/?lang=en");
+  await page.waitForFunction(() => window.__ratFixture?.tracker.context);
+  await page.evaluate(async () => {
+    const { host } = __ratFixture.tracker;
+    const { RatControlPanel } =
+      await import("/scripts/foundry/control-panel.js");
+    const state = (window.__clear = { available: false, asked: 0 });
+    // No position on this scene: only the dialog knows about the other ones.
+    const panel = new RatControlPanel(
+      host,
+      { list: () => [], status: () => null },
+      {
+        available: () => state.available,
+        ask: () => {
+          state.asked++;
+          return new Promise(resolve => (state.answer = resolve));
+        }
+      }
+    );
+    const render = () => {
+      document.querySelector(".rat-controls-body")?.remove();
+      document.body.append(panel.build());
+    };
+    panel.open = true;
+    panel.window = { render };
+    state.render = render;
+    render();
+  });
+  const clear = page.locator('[data-rat-action="clear"]');
+  await expect(clear).toBeDisabled();
+  await page.evaluate(() => {
+    window.__clear.available = true;
+    window.__clear.render();
+  });
+  await expect(clear).toBeEnabled();
+  await clear.dispatchEvent("click");
+  await expect(clear).toBeDisabled();
+  await page.evaluate(() => window.__clear.answer(false));
+  await expect(clear).toBeEnabled();
+  expect(await page.evaluate(() => window.__clear.asked)).toBe(1);
 });

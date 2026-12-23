@@ -10,6 +10,8 @@ import {
 } from "../scripts/memory-status.js";
 import { RatControlPanel } from "../scripts/foundry/control-panel.js";
 
+const CLEAR = { available: () => false, ask: async () => false };
+
 const ID = "probably-just-a-rat";
 const strings = Object.fromEntries(
   await Promise.all(
@@ -213,7 +215,7 @@ test("support report is GM-only and excludes target data, identifiers and diagno
 
 test("copy checks rights, handles unavailable clipboard and never enables diagnostics", async () => {
   const f = fixture();
-  const panel = new RatControlPanel(f.host, f.api, () => {});
+  const panel = new RatControlPanel(f.host, f.api, CLEAR);
   panel.window = { render() {}, close() {} };
   panel.open = true;
   let copies = 0,
@@ -253,7 +255,7 @@ test("pending clipboard cannot show fallback after role loss, close or disposal"
   for (const change of ["role", "close", "dispose"]) {
     const f = fixture();
     f.host.game.user.isGM = true;
-    const panel = new RatControlPanel(f.host, f.api, () => {});
+    const panel = new RatControlPanel(f.host, f.api, CLEAR);
     panel.window = { render() {}, close() {} };
     panel.open = true;
     let reject,
@@ -316,7 +318,7 @@ test("clipboard completion belongs to the panel session that requested it", asyn
   for (const success of [true, false]) {
     const f = fixture();
     f.host.game.user.isGM = true;
-    const panel = new RatControlPanel(f.host, f.api, () => {});
+    const panel = new RatControlPanel(f.host, f.api, CLEAR);
     panel.window = { render() {}, close() {} };
     panel.open = true;
     let finish,
@@ -368,7 +370,7 @@ for (const lang of ["en", "ru"])
   test(`panel renders status, saved rules and a permission-checked manual report (${lang})`, () => {
     const f = fixture("daggerheart", lang);
     f.host.document = { createElement: tag => new Element(tag) };
-    const panel = new RatControlPanel(f.host, f.api, () => {});
+    const panel = new RatControlPanel(f.host, f.api, CLEAR);
     let elements = flatten(panel.build());
     assert.equal(
       elements.find(e => e.className === "rat-controls-empty").textContent,

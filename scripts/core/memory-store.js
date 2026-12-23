@@ -103,7 +103,8 @@ export class MemoryStore {
         state: "observed",
         snapshot,
         expiresFrom: observedAt,
-        combatAgeFrom: this.#combat ? this.#roundHighWater : null
+        combatAgeFrom: this.#combat ? this.#roundHighWater : null,
+        place: "initial"
       })
     );
     return true;
@@ -124,6 +125,22 @@ export class MemoryStore {
         })
       );
     }
+  }
+
+  /** Record only whether the remembered place itself is in view. The last seen place is often
+   * still visible at the moment of loss, so it must leave view before it can be found empty.
+   * @param {string} tokenId @param {boolean} visible
+   */
+  checkPlace(tokenId, visible) {
+    const record = this.#records.get(tokenId);
+    if (record?.state !== "remembered" || record.place === "empty") return;
+    const place = !visible
+      ? "unseen"
+      : record.place === "unseen"
+        ? "empty"
+        : record.place;
+    if (place !== record.place)
+      this.#records.set(tokenId, Object.freeze({ ...record, place }));
   }
 
   /** @param {string} tokenId */
@@ -251,7 +268,8 @@ export class MemoryStore {
               ? 0
               : Math.max(0, now - record.expiresFrom),
           seenAgeMs: Math.max(0, now - record.snapshot.observedAt),
-          combatAgeFrom: record.combatAgeFrom
+          combatAgeFrom: record.combatAgeFrom,
+          place: record.place
         }))
     };
   }
@@ -317,7 +335,11 @@ export class MemoryStore {
             state: "remembered",
             snapshot,
             expiresFrom: now - entry.ageMs - elapsedMs,
-            combatAgeFrom: entry.combatAgeFrom
+            combatAgeFrom: entry.combatAgeFrom,
+            place:
+              entry.place === "unseen" || entry.place === "empty"
+                ? entry.place
+                : "initial"
           })
         );
       } catch {

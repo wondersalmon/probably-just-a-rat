@@ -6,6 +6,10 @@ export interface ObservationContext {
   mode: string;
   permissionKey: string;
 }
+/** Whether the player has looked at a remembered place again since losing sight.
+ * "initial": the place has not left view yet; "unseen": it has; "empty": seen again without the token.
+ */
+export type PlaceState = "initial" | "unseen" | "empty";
 export interface SnapshotInput {
   x: number;
   y: number;
@@ -23,6 +27,8 @@ export interface SnapshotInput {
   anchorY?: number;
   centerOffsetX?: number;
   centerOffsetY?: number;
+  /** Elevation at which the token was visually tested; null when unknown, which disables place checks. */
+  elevation?: number | null;
 }
 export interface CombatStamp {
   id: string;
@@ -46,6 +52,7 @@ export interface MemoryRecord {
   snapshot: Readonly<Snapshot>;
   expiresFrom: number;
   combatAgeFrom: number | null;
+  place: PlaceState;
 }
 export interface MemoryPolicy {
   combatRounds: number;
@@ -63,5 +70,7 @@ export interface MemoryCheckpoint {
     ageMs: number;
     seenAgeMs: number;
     combatAgeFrom: number | null;
+    /** Absent in checkpoints written before place checks existed. */
+    place?: PlaceState;
   }>;
 }

@@ -18,6 +18,7 @@ import {
 import { createMemoryAPI } from "./memory-api.js";
 import { SettingsPreview } from "./foundry/settings-preview.js";
 import { RatControlPanel } from "./foundry/control-panel.js";
+import { ClearMemoryDialog } from "./foundry/clear-memory.js";
 
 /** Installs client-local observation, rendering and owned hook lifecycle.
  * @param {import("../types/foundry.js").FoundryHost} host
@@ -35,9 +36,8 @@ export function installModule(host) {
   });
   const memoryPing = new CombatMemoryPing(host, tracker);
   const memory = createMemoryAPI(host, tracker, memoryPing);
-  const controlPanel = new RatControlPanel(host, memory.api, () =>
-    tracker.clearMemory()
-  );
+  const clearDialog = new ClearMemoryDialog(host, tracker);
+  const controlPanel = new RatControlPanel(host, memory.api, clearDialog);
   /** @type {Array<[string, number]>} */
   const hooks = [];
   const clearMemory = () => tracker.clearMemory();
@@ -118,7 +118,12 @@ export function installModule(host) {
         editable: [],
         restricted: false,
         onDown: () => {
-          clearMemory();
+          void clearDialog.ask().catch(() => {
+            if (!disposed)
+              host.ui.notifications.warn(
+                localize(host, "RAT.Controls.ActionFailed")
+              );
+          });
           return true;
         }
       });
@@ -236,6 +241,7 @@ export function installModule(host) {
       disposed = true;
       for (const [event, id] of hooks) host.Hooks.off(event, id);
       hooks.length = 0;
+      clearDialog.dispose();
       controlPanel.dispose();
       disposeLocalization(host);
       settingsPreview.dispose();

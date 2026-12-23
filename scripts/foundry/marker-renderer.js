@@ -13,6 +13,9 @@ import {
   renderOwnedTexture
 } from "./static-art.js";
 
+/** A place found empty keeps its marker, but steps back from places still worth searching. */
+const EMPTY_PLACE_ALPHA = 0.45;
+
 /** Local graphics only, without Documents, interaction managers or source registration. */
 export class MarkerRenderer {
   /** @param {import("../../types/foundry.js").FoundryHost} host
@@ -33,7 +36,7 @@ export class MarkerRenderer {
   mask = null;
   /** @type {Map<string, {texture: any, original: any, src: string, savedImage?: string | null, silhouette?: any}>} */
   textures = new Map();
-  /** @type {Map<string, {container: any, snapshot: any, record: Readonly<import("../../types/memory.js").MemoryRecord>, captionText: string, caption: any, filters: any[], bakedTexture: any}>} */
+  /** @type {Map<string, {container: any, snapshot: any, record: Readonly<import("../../types/memory.js").MemoryRecord>, captionText: string, caption: any, art: Array<[any, number]>, filters: any[], bakedTexture: any}>} */
   markers = new Map();
   /** @type {Map<string, {x: number, y: number, width: number, height: number}>} */
   visibleBounds = new Map();
@@ -292,18 +295,33 @@ export class MarkerRenderer {
     }
     // Freeze color processing once; captions can update without rebuilding the image.
     const bakedTexture = bakeFrozenArt(this.host, container, filters);
+    /** @type {Array<[any, number]>} */
+    const art = container.children.map(
+      /** @param {any} child */ child => [child, child.alpha ?? 1]
+    );
     const caption = this.createCaption(record, appearance);
     if (caption) container.addChild(caption);
     this.root.addChild(container);
-    this.markers.set(record.tokenId, {
+    const marker = {
       container,
       snapshot: s,
       record,
       captionText: this.caption(record),
       caption,
+      art,
       filters,
       bakedTexture
-    });
+    };
+    this.markers.set(record.tokenId, marker);
+    this.applyPlace(marker);
+  }
+
+  /** Dim only the picture, so that the caption explaining it stays readable.
+   * @param {{record: Pick<import("../../types/memory.js").MemoryRecord, "place">, art: Array<[any, number]>}} marker
+   */
+  applyPlace({ record, art }) {
+    const factor = record.place === "empty" ? EMPTY_PLACE_ALPHA : 1;
+    for (const [child, alpha] of art) child.alpha = alpha * factor;
   }
 
   /** @param {Readonly<import("../../types/memory.js").MemoryRecord>} record
@@ -439,8 +457,17 @@ export class MarkerRenderer {
     });
   }
 
-  /** @param {Pick<import("../../types/memory.js").MemoryRecord, "snapshot"> & Partial<Pick<import("../../types/memory.js").MemoryRecord, "combatAgeFrom">>} record */
+  /** @param {Pick<import("../../types/memory.js").MemoryRecord, "snapshot"> & Partial<Pick<import("../../types/memory.js").MemoryRecord, "combatAgeFrom" | "place">>} record */
   label(record) {
+    const position = localize(this.host, "RAT.LastPosition");
+    const age = this.ageLabel(record);
+    if (record.place !== "empty") return age;
+    const empty = localize(this.host, "RAT.PlaceEmpty");
+    return age === position ? empty : `${empty} · ${age}`;
+  }
+
+  /** @param {Pick<import("../../types/memory.js").MemoryRecord, "snapshot"> & Partial<Pick<import("../../types/memory.js").MemoryRecord, "combatAgeFrom">>} record */
+  ageLabel(record) {
     if (encounterMemory(this.host.game.settings, this.host.game.system?.id))
       return localize(this.host, "RAT.LastPosition");
     const rounds = this.store?.roundsSinceLoss(record);
@@ -455,7 +482,7 @@ export class MarkerRenderer {
       : localize(this.host, "RAT.LastPosition");
   }
 
-  /** Name is only the immutable, permission-checked observed name. @param {Pick<import("../../types/memory.js").MemoryRecord, "snapshot"> & Partial<Pick<import("../../types/memory.js").MemoryRecord, "combatAgeFrom">>} record */
+  /** Name is only the immutable, permission-checked observed name. @param {Pick<import("../../types/memory.js").MemoryRecord, "snapshot"> & Partial<Pick<import("../../types/memory.js").MemoryRecord, "combatAgeFrom" | "place">>} record */
   caption(record) {
     const position = localize(this.host, "RAT.LastPosition");
     const label = this.label(record);
@@ -487,6 +514,9 @@ export class MarkerRenderer {
       if (record.state !== "remembered") continue;
       const existing = this.markers.get(record.tokenId);
       if (existing?.snapshot === record.snapshot) {
+        const checked = existing.record.place !== record.place;
+        existing.record = record;
+        if (checked) this.applyPlace(existing);
         if (existing.captionText !== this.caption(record))
           this.refreshCaptions();
         continue;

@@ -419,8 +419,10 @@ test("SettingsConfig hooks preview cached art without saving or reading hidden t
   controller.dispose();
 });
 
-test("native hook wiring observes automatically, clears from the unassigned action and frees resources", () => {
+test("native hook wiring observes automatically, clears from the unassigned action and frees resources", async () => {
   const f = runtimeHost();
+  let answer = "cancel";
+  f.host.foundry.applications.api.DialogV2 = { wait: async () => answer };
   const enemy = token(f.host);
   const controller = installModule(f.host);
   f.emit("init");
@@ -438,6 +440,11 @@ test("native hook wiring observes automatically, clears from the unassigned acti
   assert.equal(root().children.length, 1);
   assert.equal(f.timers.size, 1);
   f.bindings.get("clearMemory").onDown();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(root().children.length, 1);
+  answer = "scene";
+  f.bindings.get("clearMemory").onDown();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.host.canvas.interface.children.length, 0);
   f.frame();
   assert.equal(f.timers.size, 0);
