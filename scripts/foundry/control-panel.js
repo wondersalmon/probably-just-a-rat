@@ -7,12 +7,12 @@ import { memoryRulesText } from "../memory-status.js";
 export class RatControlPanel {
   /** @param {import("../../types/foundry.js").FoundryHost} host
    * @param {ReturnType<typeof import("../memory-api.js").createMemoryAPI>["api"]} api
-   * @param {() => void} clear
+   * @param {Pick<import("./clear-memory.js").ClearMemoryDialog, "available" | "ask">} clearDialog
    */
-  constructor(host, api, clear) {
+  constructor(host, api, clearDialog) {
     this.host = host;
     this.api = api;
-    this.clear = clear;
+    this.clearDialog = clearDialog;
   }
   /** @type {any} */
   window = null;
@@ -167,7 +167,9 @@ export class RatControlPanel {
       count: records.length
     });
     const clear = this.button("RAT.Controls.Clear", "clear", "fa-trash-can");
-    clear.disabled = !records.length || this.clearing || this.pending.size > 0;
+    // Long memory of other scenes can be forgotten even when this scene has none.
+    clear.disabled =
+      this.clearing || this.pending.size > 0 || !this.clearDialog.available();
     const settings = this.button(
       "RAT.Controls.Settings",
       "settings",
@@ -294,8 +296,9 @@ export class RatControlPanel {
       } else if (action === "clear") {
         if (this.clearing || this.pending.size) return;
         this.clearing = true;
+        this.refresh();
         try {
-          this.clear();
+          await this.clearDialog.ask();
         } finally {
           this.clearing = false;
           this.refresh();

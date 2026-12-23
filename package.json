@@ -1,6 +1,6 @@
 {
   "name": "probably-just-a-rat",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Client-local last-seen token memory for Foundry VTT 14.",
@@ -41,7 +41,7 @@
   },
   "foundryRelease": {
     "toolkitRepository": "wondersalmon/foundry-release-tools",
-    "revision": "ce0605457e7fe4b12ace77be224d8f9819038de2",
+    "revision": "6a6700245036300f9beeaca53636b476e1040075",
     "sourceReleaseUrls": false,
     "defaultReleaseBuild": false,
     "benchmark": {

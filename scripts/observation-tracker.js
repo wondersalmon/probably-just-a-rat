@@ -14,7 +14,10 @@ export class ObservationTracker {
     this.store = store;
     this.adapter = new VisibilityAdapter(host);
     this.renderer = new MarkerRenderer(host, store, () => this.schedule());
-    this.cache = new LocalMemoryCache(host);
+    this.cache = new LocalMemoryCache(host, undefined, id =>
+      this.adapter.revoked(id)
+    );
+    this.cache.observers = this.observers;
   }
   /** @type {Set<any>} */
   pending = new Set();
@@ -30,6 +33,11 @@ export class ObservationTracker {
   failed = false;
   diagnosticsEnabled = false;
   context = "";
+  view = "";
+  /** IDs of tokens that supplied vision in this context, including before a reload.
+   * @type {Set<string>}
+   */
+  observers = new Set();
   restoreAttempted = false;
   retainedContext = false;
   lastRemembered = 0;
@@ -87,6 +95,7 @@ export class ObservationTracker {
           !this.adapter.combat()
         )
           this.cache.clear();
+        this.forgetRevoked();
         this.suspend();
         return;
       }
@@ -99,11 +108,19 @@ export class ObservationTracker {
         }
         this.renderer.clear();
         this.context = key;
+        this.observers.clear();
         this.restoreAttempted = false;
+        this.full = true;
+      }
+      if (context.view !== this.view) {
+        this.view = context.view;
         this.full = true;
       }
       this.retainedContext = sceneRetainsMemory(this.host.canvas.scene);
       this.store.setContext(context);
+      this.forgetRevoked();
+      for (const source of context.sources)
+        this.observers.add(source.object.document.id);
       this.store.setPolicy(
         memoryPolicy(
           this.host.game.settings,
@@ -119,7 +136,10 @@ export class ObservationTracker {
         : null;
       if (this.retainedContext && !this.restoreAttempted) this.cache.clear();
       this.restoreAttempted = true;
-      if (saved) this.store.restore(saved.state, saved.elapsedMs);
+      if (saved) {
+        for (const id of saved.observers) this.observers.add(id);
+        this.store.restore(saved.state, saved.elapsedMs);
+      }
       // Moving an observer can change every target's visibility without refreshing each target.
       const movingSource = context.sources.some(source =>
         this.animating.has(source.object)
@@ -172,6 +192,12 @@ export class ObservationTracker {
           if (this.samples.length > 64) this.samples.shift();
         } else this.samples.length = 0;
       }
+      // Run after observation: a token seen in its old place is rediscovered, not missing.
+      for (const record of this.store.remembered()) {
+        if (record.place === "empty") continue;
+        const inView = this.adapter.placeVisible(record.snapshot, context);
+        if (inView !== null) this.store.checkPlace(record.tokenId, inView);
+      }
       if (saved) void this.restoreImages(saved.images, key);
       this.renderer.sync(this.store.records());
       this.notifyMemory();
@@ -194,6 +220,19 @@ export class ObservationTracker {
       this.fail();
     }
   };
+
+  /** Losing permission to observe one of the player's own tokens forgets this scene level. */
+  forgetRevoked() {
+    const revoked = [...this.observers].filter(id => this.adapter.revoked(id));
+    if (!revoked.length) return;
+    for (const id of revoked) this.observers.delete(id);
+    this.store.clear();
+    this.renderer.clear();
+    this.cache.clear();
+    this.cache.removeRetained(this.context);
+    this.restoreAttempted = true;
+    this.full = true;
+  }
 
   /** Batch after Token animation (OBJECTS+1), Token render flags (OBJECTS), and perception (NORMAL+2).
    * Retain this callback only while native token animations are running.
@@ -329,6 +368,23 @@ export class ObservationTracker {
     // Do not immediately rescan: an explicit forget lasts until another native observation event.
   }
 
+  /** Forget one scene on every level; long memory of other scenes stays. @param {string} sceneId */
+  clearScene(sceneId) {
+    if (sceneId === this.host.canvas?.scene?.id) {
+      this.store.clear();
+      this.renderer.clear();
+      this.ensureTimer();
+      this.notifyMemory();
+      this.cache.clear();
+    }
+    this.cache.removeRetainedScene(sceneId);
+  }
+
+  /** Whether forgetting could remove anything, including long memory of other scenes. */
+  hasMemory() {
+    return this.store.remembered().length > 0 || this.cache.hasRetained();
+  }
+
   /** Safe metadata only; observation and this status share the native context gate. */
   status() {
     let state = "suspended";
@@ -430,6 +486,8 @@ export class ObservationTracker {
     this.samples.length = 0;
     this.full = false;
     this.context = "";
+    this.view = "";
+    this.observers.clear();
     this.retainedContext = false;
     this.restoreAttempted = false;
     this.lastRemembered = 0;

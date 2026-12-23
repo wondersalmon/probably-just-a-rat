@@ -19,7 +19,7 @@ test("personal language switches among supported dictionaries and back to Foundr
   const native = key => "native:" + key;
   f.host.game.i18n.localize = native;
   f.host.game.i18n.format = (key, values) => native(key) + ":" + values.rounds;
-  const panel = new RatControlPanel(f.host, {}, () => {});
+  const panel = new RatControlPanel(f.host, {}, {});
   panel.window = panel.createWindow();
   panel.open = true;
   let windowTitle;

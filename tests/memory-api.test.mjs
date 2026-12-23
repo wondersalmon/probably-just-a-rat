@@ -100,7 +100,7 @@ test("asymmetric token snapshots retain the native center for art, pings and the
   f.tracker.suspend();
 });
 
-test("memory handles reject rediscovery, expiry, changed sources and closed providers", async () => {
+test("memory handles reject rediscovery, expiry, changed roles and closed providers", async () => {
   const f = fixture();
   const old = f.api.list()[0].id;
   f.enemy.visible = f.enemy.visual = true;
@@ -110,7 +110,7 @@ test("memory handles reject rediscovery, expiry, changed sources and closed prov
   f.update();
   const next = f.api.list()[0].id;
   assert.notEqual(next, old);
-  f.source.visionMode = { id: "different" };
+  f.host.game.user.role = 3;
   assert.equal(await f.api.center(next), false);
   assert.equal(f.api.ping(next, event), false);
   f.update();

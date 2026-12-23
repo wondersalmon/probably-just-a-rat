@@ -6,7 +6,11 @@ Last-seen enemy ghosts for **Foundry VTT 14**. Works with any game system; requi
 
 Ghosts stay where enemies were last seen and disappear on rediscovery. Each player has their own memory, preserved after F5. By default, positions expire after two combat rounds or one minute outside combat; ending combat clears them.
 
-The rat button opens ping, camera and forget controls.
+Selecting another of your own tokens or changing its vision mode keeps the memory. Losing permission to observe one of your tokens clears it for that scene level. A GM has a separate memory for each selected set of tokens.
+
+When you look at a remembered place again and see nobody there, its ghost fades and the caption reads **Nobody seen here now**. The place must leave your view first. This is only what your token sees: an invisible enemy may still be there.
+
+The rat button opens ping, camera and forget controls. **Forget positions…** asks whether to forget this scene or all scenes; the shortcut of the same name, unassigned by default, asks too.
 
 The panel explains when memory is disabled, requires combat or has no available vision source. Its rule summary follows the saved world and scene settings; hover over it for details. GMs can **Copy support report** with versions, rules and observation status, without game documents or remembered positions. If clipboard access fails, the panel shows text for manual copying. Nothing is sent automatically.
 

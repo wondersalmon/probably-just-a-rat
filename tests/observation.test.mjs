@@ -615,8 +615,9 @@ test("blinded observers lose visual contact even if the target's rendered visibi
   f.source.visionMode = { id: "darkvision" };
   f.enemy.visible = false;
   f.update();
-  assert.notEqual(f.tracker.context, context);
-  assert.equal(f.store.size, 0);
+  // The player's own vision mode is not a different memory.
+  assert.equal(f.tracker.context, context);
+  assert.equal(f.store.get("enemy").state, "remembered");
   f.tracker.suspend();
 });
 
@@ -823,7 +824,7 @@ test("Secret disposition never reads a player's unavailable name even with an ex
   f.tracker.suspend();
 });
 
-test("multiple native vision sources can detect independently and removing a source clears history", () => {
+test("multiple native vision sources can detect independently and removing a source keeps what it saw", () => {
   const f = fixture();
   const ally = token(f.host, "ally");
   ally.document.disposition = 1;
@@ -840,10 +841,60 @@ test("multiple native vision sources can detect independently and removing a sou
     source.object === ally;
   f.update();
   assert.equal(f.store.get("enemy").state, "observed");
+  const { x } = f.store.get("enemy").snapshot;
   f.host.canvas.effects.visionSources.delete("ally-source");
+  f.enemy.position.x = 1500;
+  f.enemy.mesh.position.x = 1550;
+  f.update();
+  assert.equal(f.store.get("enemy").state, "remembered");
+  assert.equal(f.store.get("enemy").snapshot.x, x);
+  assert.equal(f.tracker.renderer.markers.size, 1);
+  f.tracker.suspend();
+});
+
+test("losing permission to observe one of several own tokens forgets, while deleting it does not", () => {
+  for (const [change, size] of [
+    [ally => (ally.allowed = false), 0],
+    [ally => (ally.destroyed = true), 1],
+    [ally => (ally.actor = null), 1]
+  ]) {
+    const f = fixture();
+    const ally = token(f.host, "ally");
+    ally.document.disposition = 1;
+    ally.allowed = true;
+    ally.actor = { testUserPermission: () => ally.allowed };
+    ally.document.detectionModes = {};
+    f.host.canvas.effects.visionSources.set("ally-source", {
+      active: true,
+      object: ally,
+      x: 100,
+      y: 100
+    });
+    f.update();
+    f.enemy.visual = f.enemy.visible = false;
+    f.update();
+    assert.equal(f.store.remembered().length, 1);
+    change(ally);
+    f.host.canvas.effects.visionSources.delete("ally-source");
+    f.update();
+    assert.equal(f.store.remembered().length, size);
+    f.tracker.suspend();
+  }
+});
+
+test("a GM keeps a separate view for every selected token", () => {
+  const f = fixture();
+  f.host.game.user.isGM = true;
+  f.observer.controlled = true;
+  f.update();
+  f.enemy.visual = f.enemy.visible = false;
+  f.update();
+  assert.equal(f.store.remembered().length, 1);
+  const [source] = f.host.canvas.effects.visionSources.values();
+  f.host.canvas.effects.visionSources.clear();
+  f.host.canvas.effects.visionSources.set("other-source", source);
   f.update();
   assert.equal(f.store.size, 0);
-  assert.equal(f.tracker.renderer.markers.size, 0);
   f.tracker.suspend();
 });
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### New
+
+- **Searched places:** When you look at a remembered place again and see nobody there, its marker fades and says so. The check uses only your own sight and the saved position, so it does not reveal where the enemy went or whether an invisible one is still there.
+- **Forget one scene:** Forgetting positions now asks for confirmation and can be limited to the current scene. The keyboard shortcut asks as well.
+
+### Fixes
+
+- **Several own tokens:** Selecting another of your tokens or changing its vision mode no longer clears remembered positions. Long memory saved separately for different tokens is joined on the first visit to the scene.
+
+Documentation: [Module documentation](https://github.com/wondersalmon/probably-just-a-rat/blob/main/README.md) · [Changelog in Russian](https://github.com/wondersalmon/probably-just-a-rat/blob/HEAD/CHANGELOG.ru.md#040).
+
 ## 0.3.2
 
 ### Changes and improvements

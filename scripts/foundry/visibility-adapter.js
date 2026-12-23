@@ -1,5 +1,7 @@
 import { MODULE_ID } from "../constants.js";
 import { sceneRetainsMemory, sceneMemoryMode } from "../settings.js";
+import { PLAYER_MODE, PLAYER_SOURCE_IDS } from "../core/context.js";
+import { placePoints } from "../core/snapshot.js";
 
 /** Isolated native v14 boundary. External engine objects are intentionally opaque. */
 export class VisibilityAdapter {
@@ -8,6 +10,11 @@ export class VisibilityAdapter {
     this.host = host;
   }
   lastVisibilityReason = "unchecked";
+  /** Elevation of the points tested by the last visible() call. Foundry tests a token at half its
+   * height, so the place must be tested there too rather than at the token's feet.
+   * @type {{token: any, elevation: unknown}}
+   */
+  tested = { token: null, elevation: null };
 
   /** @param {string} reason */
   reject(reason) {
@@ -65,6 +72,18 @@ export class VisibilityAdapter {
         reason: game.user.isGM ? "select-token" : "no-source",
         context: null
       };
+    const mode = JSON.stringify(
+      sources
+        // Temporary blindness changes the effective mode, not the source configuration.
+        .map(([id, source]) => [
+          id,
+          source.data?.visionMode ?? source.visionMode?.id ?? "basic"
+        ])
+        .sort()
+    );
+    // Selecting one of several owned tokens changes a player's sources, not what they have seen.
+    // A GM instead previews the view of the selected tokens, so those memories stay separate.
+    const { isGM, role } = game.user;
     return {
       reason: sources.every(([_id, source]) => source.isBlinded)
         ? "blinded"
@@ -73,26 +92,79 @@ export class VisibilityAdapter {
         sceneId: canvas.scene.id,
         userId: game.user.id,
         levelId: canvas.level.id,
-        sourceIds: sources.map(([id]) => String(id)),
-        mode: JSON.stringify(
-          sources
-            // Temporary blindness changes the effective mode, not the source configuration.
-            .map(([id, source]) => [
-              id,
-              source.data?.visionMode ?? source.visionMode?.id ?? "basic"
-            ])
-            .sort()
+        sourceIds: isGM
+          ? sources.map(([id]) => String(id))
+          : [...PLAYER_SOURCE_IDS],
+        mode: isGM ? mode : PLAYER_MODE,
+        permissionKey: JSON.stringify(
+          isGM
+            ? [
+                role,
+                isGM,
+                sources
+                  .map(([id, source]) => [id, source.object.document.isOwner])
+                  .sort()
+              ]
+            : [role, isGM]
         ),
-        permissionKey: JSON.stringify([
-          game.user.role,
-          game.user.isGM,
-          sources
-            .map(([id, source]) => [id, source.object.document.isOwner])
-            .sort()
-        ]),
+        /** Changes whenever every target needs a fresh visibility test. */
+        view: mode,
         sources: sources.map(([_id, source]) => source)
       }
     };
+  }
+
+  /** A player who may no longer observe a token must not keep what it showed them.
+   * A token that merely stopped being a source, or was deleted, revokes nothing.
+   * @param {string} tokenId
+   */
+  revoked(tokenId) {
+    const { canvas, game } = this.host;
+    if (game.user.isGM) return false;
+    const actor = canvas.scene?.tokens?.get(tokenId)?.actor;
+    return actor?.testUserPermission(game.user, "OBSERVER") === false;
+  }
+
+  /** Whether the whole remembered place is in ordinary sight. Never reads the token:
+   * an unseen occupant must not influence the answer.
+   * @param {Readonly<import("../../types/memory.js").Snapshot>} snapshot
+   * @param {NonNullable<ReturnType<VisibilityAdapter["context"]>>} context
+   * @returns {boolean | null} null when the place cannot be tested
+   */
+  placeVisible(snapshot, context) {
+    const { canvas, CONFIG } = this.host;
+    const points = placePoints(snapshot);
+    if (!points.length) return null;
+    try {
+      const config = canvas.visibility._createVisibilityTestConfig(points, {
+        object: null,
+        tolerance: 0
+      });
+      const rect = canvas.dimensions.sceneRect;
+      const inBuffer = points.every(point => !rect.contains(point.x, point.y));
+      const sources = context.sources.filter(
+        source =>
+          !source.isBlinded && inBuffer !== rect.contains(source.x, source.y)
+      );
+      return config.tests.every(
+        /** @param {any} test */ test =>
+          sources.some(source =>
+            ["basicSight", "lightPerception"].some(id => {
+              const mode = source.object.document.detectionModes[id];
+              return (
+                mode &&
+                CONFIG.Canvas.detectionModes[id]?.testVisibility(source, mode, {
+                  ...config,
+                  tests: [test]
+                }) === true
+              );
+            })
+          )
+      );
+    } catch {
+      // A third-party detection mode may require a target. Losing this hint must not stop memory.
+      return null;
+    }
   }
 
   /** @param {any} token */
@@ -137,6 +209,7 @@ export class VisibilityAdapter {
       y,
       elevation: mesh.elevation
     });
+    this.tested = { token, elevation: points[0]?.elevation };
     const config = canvas.visibility._createVisibilityTestConfig(points, {
       object: token,
       tolerance: 0
@@ -228,6 +301,10 @@ export class VisibilityAdapter {
       anchorX: 0.5 + (mesh.anchor.x - 0.5) * subjectScale,
       anchorY: 0.5 + (mesh.anchor.y - 0.5) * subjectScale,
       levelId: token.document.level,
+      elevation:
+        this.tested.token === token && Number.isFinite(this.tested.elevation)
+          ? Number(this.tested.elevation)
+          : null,
       texture: animated || !texture?.valid ? null : observedSrc,
       name:
         this.host.game.settings.get(MODULE_ID, "showNames") &&
